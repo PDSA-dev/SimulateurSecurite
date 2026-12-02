@@ -44,6 +44,17 @@
     box-shadow:0 8px 24px rgba(0,0,0,.4);max-width:90%}
   #carry{position:absolute;bottom:60px;left:50%;transform:translateX(-50%);background:rgba(217,72,15,.92);
     color:#fff;padding:7px 16px;border-radius:30px;font-size:13px;font-weight:700;display:none;box-shadow:0 6px 18px rgba(0,0,0,.4)}
+  #guide{position:absolute;top:70px;left:16px;width:232px;background:rgba(8,16,36,.74);border:1px solid rgba(255,255,255,.18);border-radius:12px;padding:10px 12px;font-size:12px;line-height:1.35;display:none}
+  #guide .gHead{font-weight:700;font-size:12px;display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px}
+  #guide .gHead span{font-weight:400;opacity:.55;font-size:10px}
+  #guide .gNow{display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.1);border-radius:8px;padding:7px 9px;margin-bottom:8px}
+  #guide .gNow #gArrow{display:inline-block;font-size:22px;line-height:1;color:#ffd166;transition:transform .12s linear}
+  #guide .gNow #gLbl{flex:1;font-weight:600}
+  #guide .gNow b{color:#ffd166;white-space:nowrap}
+  #guide .gRow{display:flex;align-items:center;gap:7px;padding:2px 0}
+  #guide .gRow i{width:9px;height:9px;border-radius:50%;flex:none}
+  #guide .gRow em{margin-left:auto;font-style:normal;color:#39d98a;font-weight:700}
+  #guide .gRow.done{opacity:.5;text-decoration:line-through}
   #map{position:absolute;bottom:16px;right:16px;background:rgba(8,16,36,.6);border:1px solid rgba(255,255,255,.2);border-radius:10px}
   #help{position:absolute;bottom:16px;left:16px;font-size:12px;background:rgba(12,27,58,.6);
     padding:8px 14px;border-radius:10px;line-height:1.6;opacity:.85}
@@ -195,8 +206,9 @@
   <div id="badgeMsg"></div>
   <div id="mission"></div>
   <div id="carry">🧯 Extincteur en main</div>
+  <div id="guide"></div>
   <canvas id="map" width="150" height="258"></canvas>
-  <div id="help"><span class="hKb"><kbd>Z Q S D</kbd> / flèches : se déplacer &nbsp;·&nbsp; <kbd>Souris</kbd> : regarder &nbsp;·&nbsp; <kbd>E</kbd> : interagir &nbsp;·&nbsp; <kbd>Échap</kbd> : pause / menu</span><span class="hPad" style="display:none"><kbd>Stick G</kbd> : se déplacer &nbsp;·&nbsp; <kbd>Stick D</kbd> : regarder &nbsp;·&nbsp; <kbd class="padA">B</kbd> : interagir &nbsp;·&nbsp; <kbd>Menu</kbd> : pause</span></div>
+  <div id="help"><span class="hKb"><kbd>Z Q S D</kbd> / flèches : se déplacer &nbsp;·&nbsp; <kbd>Souris</kbd> : regarder &nbsp;·&nbsp; <kbd>E</kbd> : interagir &nbsp;·&nbsp; <kbd>G</kbd> : guide &nbsp;·&nbsp; <kbd>Échap</kbd> : pause / menu</span><span class="hPad" style="display:none"><kbd>Stick G</kbd> : se déplacer &nbsp;·&nbsp; <kbd>Stick D</kbd> : regarder &nbsp;·&nbsp; <kbd class="padA">B</kbd> : interagir &nbsp;·&nbsp; <kbd>Menu</kbd> : pause</span></div>
 </div>
 
 <div class="screen" id="themeSelect">
@@ -3284,7 +3296,8 @@ function drawMap(){
     mctx.fillStyle=d.type==='access'?'#2b6fd6':'#e03131';mctx.fillRect(mx-4,mz-4,8,8);
   });
   hotspots.forEach(h=>{if(h.hidden)return;const[mx,mz]=toMap(h.group.position.x,h.group.position.z);
-    mctx.beginPath();mctx.arc(mx,mz,4,0,7);mctx.fillStyle=h.resolved?'#39d98a':THEMES[h.data.theme].color;mctx.fill();});
+    mctx.beginPath();mctx.arc(mx,mz,4,0,7);mctx.fillStyle=h.resolved?'#39d98a':THEMES[h.data.theme].color;mctx.fill();
+    if(!h.resolved){mctx.beginPath();mctx.arc(mx,mz,6.5+Math.sin(performance.now()*0.006)*1.5,0,7);mctx.strokeStyle='#fff';mctx.lineWidth=1.5;mctx.stroke();}}); // anneau pulsant = zone encore à traiter
   if(donneesMission){ // postes non sécurisés pas encore repérés : mêmes points que les hotspots, sur la mini-carte
     donneesMission.spots.forEach(s=>{if(s.found)return;const[mx,mz]=toMap(s.x,s.z);
       mctx.beginPath();mctx.arc(mx,mz,4,0,7);mctx.fillStyle=THEMES.donnees.color;mctx.fill();});
@@ -3462,7 +3475,7 @@ function animate(){
     if(promptHtml===null) pr.style.display="none";
     else { pr.style.display="flex"; pr.innerHTML=promptHtml; }
   }
-  if(started&&t-lastMapDraw>0.066){lastMapDraw=t;drawMap();} // minimap ~15 Hz (suffisant, et ~250 rectangles redessinés à chaque image avant)
+  if(started&&t-lastMapDraw>0.066){lastMapDraw=t;drawMap();updateGuide();} // minimap ~15 Hz (suffisant, et ~250 rectangles redessinés à chaque image avant)
   if(hemiLight){ // alarme : lumière ambiante qui pulse en rouge au rythme de la sirène
     if(alarmFx){const pu=0.5+0.5*Math.sin(t*7);hemiLight.color.copy(HEMI_C).lerp(ALARM_C,0.6*pu);hemiLight.intensity=0.5+0.22*pu;alarmWas=true;}
     else if(alarmWas){hemiLight.color.copy(HEMI_C);hemiLight.intensity=0.5;alarmWas=false;}
@@ -3906,6 +3919,38 @@ function advanceEvac(){
   updateHud();
   if(state.resolved>=ACTIVE_SCENARIOS.length)endGame();
 }
+// Guide : liste des zones à traiter + flèche vers la prochaine (ou vers l'objectif de la mission en cours). Touche G : masquer/afficher.
+let guideOn=true,guideSig="";
+function updateGuide(){
+  const g=$("#guide");if(!g)return;
+  if(!started||gameEnded||!guideOn){g.style.display='none';guideSig="";return;}
+  g.style.display='block';
+  const list=hotspots.filter(h=>h.data&&THEMES[h.data.theme]);
+  const sig=list.map(h=>h.resolved?1:0).join("");
+  if(sig!==guideSig){
+    guideSig=sig;
+    g.innerHTML=`<div class="gHead">🧭 Zones à traiter <span>G : masquer</span></div>
+      <div class="gNow"><span id="gArrow">▲</span><span id="gLbl"></span><b id="gDist"></b></div>`+
+      list.map(h=>{const th=THEMES[h.data.theme];return `<div class="gRow${h.resolved?' done':''}"><i style="background:${th.color}"></i>${th.label}<em>${h.resolved?'✓':''}</em></div>`;}).join("");
+  }
+  // cible : objectif de la mission en cours, sinon zone non traitée la plus proche (hors intrusion déclenchée automatiquement)
+  const px=camera.position.x,pz=camera.position.z;
+  let tx=null,tz=null,label="";
+  if(fireMission||evacMission||daeMission||donneesMission){tx=missionTargetPos.x;tz=missionTargetPos.z;label="Objectif en cours";}
+  else{
+    let bd=1e9;
+    list.forEach(h=>{if(h.resolved||h.hidden)return;const x=h.group.position.x,z=h.group.position.z,d=Math.hypot(x-px,z-pz);
+      if(d<bd){bd=d;tx=x;tz=z;label=`${h.data.ill||''} ${THEMES[h.data.theme].label}`;}});
+  }
+  const ar=$("#gArrow"),lb=$("#gLbl"),di=$("#gDist");if(!ar)return;
+  if(tx===null){ar.style.display='none';di.textContent="";lb.textContent="✅ Toutes les zones sont traitées";return;}
+  ar.style.display='inline-block';
+  camera.getWorldDirection(fwd);
+  const dx=tx-px,dz=tz-pz;
+  const ang=Math.atan2(dx*(-fwd.z)+dz*fwd.x,dx*fwd.x+dz*fwd.z)*180/Math.PI; // 0° = droit devant, 90° = à droite
+  ar.style.transform=`rotate(${ang.toFixed(0)}deg)`;
+  lb.textContent=label;di.textContent=Math.round(Math.hypot(dx,dz))+" m";
+}
 function updateHud(){
   $("#score").textContent=state.score;$("#cnt").textContent=state.resolved;$("#tot").textContent=ACTIVE_SCENARIOS.length;
   const el=$("#safety");el.style.width=state.safety+"%";
@@ -4044,6 +4089,9 @@ function key(e,d){
     case'KeyS':case'ArrowDown':move.b=d;break;
     case'KeyA':case'ArrowLeft':case'KeyQ':move.l=d;break;
     case'KeyD':case'ArrowRight':move.r=d;break;
+    case'KeyG':
+      if(d&&!e.repeat&&started){guideOn=!guideOn;guideSig="";updateGuide();}
+      break;
     case'KeyE':
       if(d&&!isModalOpen()&&!gamePaused){
         if(nearReader&&!badgeDone) scanBadge3D();

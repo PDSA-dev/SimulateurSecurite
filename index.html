@@ -195,7 +195,7 @@
   <div id="badgeMsg"></div>
   <div id="mission"></div>
   <div id="carry">🧯 Extincteur en main</div>
-  <canvas id="map" width="170" height="260"></canvas>
+  <canvas id="map" width="150" height="258"></canvas>
   <div id="help"><span class="hKb"><kbd>Z Q S D</kbd> / flèches : se déplacer &nbsp;·&nbsp; <kbd>Souris</kbd> : regarder &nbsp;·&nbsp; <kbd>E</kbd> : interagir &nbsp;·&nbsp; <kbd>Échap</kbd> : pause / menu</span><span class="hPad" style="display:none"><kbd>Stick G</kbd> : se déplacer &nbsp;·&nbsp; <kbd>Stick D</kbd> : regarder &nbsp;·&nbsp; <kbd class="padA">B</kbd> : interagir &nbsp;·&nbsp; <kbd>Menu</kbd> : pause</span></div>
 </div>
 
@@ -3265,11 +3265,15 @@ function resolveCollision(){
 /* ===================== Mini-carte ===================== */
 const mapC=$("#map"),mctx=mapC.getContext('2d');
 const PAD=10,MW=mapC.width-PAD*2,MH=mapC.height-PAD*2;
-const MAP_Z0=-ROOM.d/2,MAP_D=70; // z de -24 à +46 : plateau + aile sud (cuisine, vestiaire, salle de formation)
+const MAP_Z0=-ROOM.d/2,MAP_D=80; // z de -24 à +56 : plateau + aile sud (cuisine, vestiaire, salle de formation) + terrasse jardin
 const toMap=(x,z)=>[PAD+(x+ROOM.w/2)/ROOM.w*MW, PAD+(z-MAP_Z0)/MAP_D*MH];
 function drawMap(){
   mctx.clearRect(0,0,mapC.width,mapC.height);
   mctx.strokeStyle='rgba(255,255,255,.5)';mctx.lineWidth=2;mctx.strokeRect(PAD,PAD,MW,MH);
+  { // terrasse jardin (dalles de bois, z 45→55,2) : fond ocre léger pour la repérer sur le plan
+    const[tx1,tz1]=toMap(-21,45),[tx2,tz2]=toMap(20.05,55.2);
+    mctx.fillStyle='rgba(214,170,104,.28)';mctx.fillRect(tx1,tz1,tx2-tx1,tz2-tz1);
+  }
   COLLIDERS.forEach(b=>{
     const[x1,z1]=toMap(b.minX,b.minZ),[x2,z2]=toMap(b.maxX,b.maxZ);
     mctx.fillStyle=b.type==='desk'?'rgba(47,158,89,.55)':b.type==='office'?'rgba(40,120,201,.55)':'rgba(180,150,90,.55)';

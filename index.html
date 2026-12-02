@@ -528,7 +528,7 @@ const SCENARIOS = [
    q:"Que fais-tu en priorité ?",
    choices:[
      {t:"Tu lui donnes à boire pour le réveiller.",ok:false,fb:"Jamais boire ni manger à une personne inconsciente : risque d'étouffement."},
-     {t:"Tu alertes, tu le mets en Position Latérale de Sécurité et tu appelles le sauveteur secouriste (SST).",ok:true,fb:"Parfait : Protéger, Alerter, Secourir. Inconscient qui respire → PLS + alerte SST / 15 / 112."},
+     {t:"Tu alertes, tu le mets en Position Latérale de Sécurité et tu appelles le sauveteur secouriste (SST).",ok:true,fb:"Parfait : Protéger, Alerter, Secourir. Inconscient qui respire → PLS + alerte SST / secours."},
      {t:"Tu le laisses au sol et continues ton appel.",ok:false,fb:"Ne jamais laisser une victime inconsciente sans surveillance. Il faut alerter et agir."}],
    tip:"Repère qui sont les SST du plateau et où sont le défibrillateur (DAE) et la trousse de secours."},
 
@@ -537,7 +537,7 @@ const SCENARIOS = [
    q:"Quel est le bon réflexe avec le DAE ?",
    choices:[
      {t:"Tu attends les secours sans toucher au DAE, ce n'est pas ton rôle.",ok:false,fb:"Le DAE est conçu pour être utilisé par tous, même sans formation : il guide vocalement chaque étape. Attendre fait perdre des minutes vitales."},
-     {t:"Tu alertes les secours (15/112), tu vas chercher le DAE, tu l'allumes et tu suis les instructions vocales en alternance avec le massage cardiaque.",ok:true,fb:"Exact. Alerter, masser, défibriller dès que possible : le DAE guide la procédure pas à pas et analyse le rythme avant de choquer."},
+     {t:"Tu alertes les secours, tu vas chercher le DAE, tu l'allumes et tu suis les instructions vocales en alternance avec le massage cardiaque.",ok:true,fb:"Exact. Alerter, masser, défibriller dès que possible : le DAE guide la procédure pas à pas et analyse le rythme avant de choquer."},
      {t:"Tu utilises le DAE mais tu arrêtes le massage cardiaque en attendant qu'il s'allume.",ok:false,fb:"Le massage ne doit être interrompu que pendant l'analyse/le choc du DAE, jamais plus longtemps."}],
    tip:"Le DAE analyse le rythme cardiaque et ne délivre un choc que si nécessaire — impossible de mal l'utiliser. Repère son emplacement sur le plateau."},
 
@@ -3476,6 +3476,9 @@ function animate(){
 }
 
 /* ===================== UI scénario ===================== */
+// Ordre d'affichage aléatoire des choix de QCM (Fisher-Yates) : renvoie les index d'origine mélangés.
+// Les boutons gardent data-i = index d'origine, donc scoring/feedback inchangés ; seules les lettres A/B/C suivent la position affichée.
+function shuffledIdx(n){const a=Array.from({length:n},(_,i)=>i);for(let i=n-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
 function isModalOpen(){return $("#modal").style.display!=="none";}
 function openScenario(h){
   const sc=h.data,th=THEMES[sc.theme];
@@ -3487,7 +3490,7 @@ function openScenario(h){
     <div class="scenario"><span class="ill">${sc.ill}</span>${sc.text}</div>
     <div class="q">${sc.q}</div>
     <div class="choices" id="choices">
-      ${sc.choices.map((c,i)=>`<button class="choice" data-i="${i}"><span class="key">${String.fromCharCode(65+i)}</span><span>${c.t}</span></button>`).join("")}
+      ${shuffledIdx(sc.choices.length).map((i,pos)=>`<button class="choice" data-i="${i}"><span class="key">${String.fromCharCode(65+pos)}</span><span>${sc.choices[i].t}</span></button>`).join("")}
     </div>
     <div class="feedback" id="fb"></div>
     <button class="btn full" id="contBtn">Continuer →</button>`;
@@ -3534,7 +3537,7 @@ function answer(h,idx){
   const sc=h.data,c=sc.choices[idx];
   // pas de #choices pour le scénario cyber (mail cliquable, pas de liste de boutons texte) -> on l'ignore
   const choicesEl=$("#choices");
-  if(choicesEl) choicesEl.querySelectorAll(".choice").forEach((b,k)=>{b.disabled=true;
+  if(choicesEl) choicesEl.querySelectorAll(".choice").forEach(b=>{const k=+b.dataset.i;b.disabled=true;
     if(sc.choices[k].ok)b.classList.add("good");else if(k===idx)b.classList.add("bad");else b.classList.add("dim");});
   if(c.ok){state.score+=10;state.safety=Math.min(100,state.safety+5);playVictory();}else{state.safety=Math.max(0,state.safety-18);showErreur(sc.theme);}
   const fb=$("#fb");fb.className="feedback show "+(c.ok?"ok":"ko");
@@ -3687,47 +3690,70 @@ function answerExtChoice(id){
   $("#contBtn").classList.add("show");updateHud();
 }
 // Étape 2/4 de la mission DAE : quel numéro appeler avant d'aller chercher l'appareil. Clavier
-// cliquable (2x2) plutôt qu'un texte à lire — 15 et 112 valides, 17 et 18 non adaptés à ce cas.
+// téléphonique : on compose le numéro puis on valide avec la touche verte — seuls 15 et 112 sont valides.
 const CALL_CHOICE_Q={
-  choices:[
-    {id:'17', label:"17",  sub:"Police / Gendarmerie",       ok:false, fb:"Le 17 est la police/gendarmerie : pour une urgence médicale, préfère le 15 ou le 112."},
-    {id:'18', label:"18",  sub:"Sapeurs-pompiers",           ok:false, fb:"Le 18 est surtout utile en cas d'incendie ; pour un malaise, le 15 (SAMU) ou le 112 sont plus directs."},
-    {id:'15', label:"15",  sub:"SAMU",                       ok:true,  fb:"Exact. Le 15 (SAMU) prend en charge les urgences médicales et te guide en attendant les secours."},
-    {id:'112',label:"112", sub:"Numéro d'urgence européen",  ok:true,  fb:"Exact aussi. Le 112 fonctionne partout en Europe et redirige vers le bon service, y compris médical."}
-  ],
+  valid:['15','112'],
+  fbs:{
+    '15':"Exact. Le 15 (SAMU) prend en charge les urgences médicales et te guide en attendant les secours.",
+    '112':"Exact aussi. Le 112 fonctionne partout en Europe et redirige vers le bon service, y compris médical.",
+    '17':"Le 17 est la police/gendarmerie : pour une urgence médicale, préfère le 15 ou le 112.",
+    '18':"Le 18 est surtout utile en cas d'incendie ; pour un malaise, le 15 (SAMU) ou le 112 sont plus directs."
+  },
+  fbDefault:"Ce numéro n'est pas adapté à un malaise grave : compose le 15 (SAMU) ou le 112 (numéro d'urgence européen).",
   tip:"Devant un malaise : 15 (SAMU) ou 112 (numéro d'urgence européen). Le 17 et le 18 concernent police et incendie."
 };
+let callKeyHandler=null;
+function closeCallPad(){ if(callKeyHandler){document.removeEventListener('keydown',callKeyHandler,true);callKeyHandler=null;} }
 function openCallChoiceModal(){
-  const sc=CALL_CHOICE_Q;
   $("#modal").style.display="flex";
+  const keyCss="padding:14px 0;border-radius:12px;border:0;background:#2a2f3d;color:#e9effb;font-size:24px;font-weight:700;cursor:pointer";
   $("#modalBody").innerHTML=`
     <span class="scene-tag" style="background:${THEMES.dae.color}">${THEMES.dae.label}</span>
     <div class="scenario"><span class="ill">📞</span>La victime ne répond pas et ne respire pas normalement. Avant d'aller chercher le DAE...</div>
-    <div class="q">Étape 2/4 — Quel numéro appelles-tu en premier ?</div>
-    <div id="callPad" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0">
-      ${sc.choices.map(c=>`<button class="callKey" data-id="${c.id}"
-        style="padding:16px 10px;border-radius:12px;border:3px solid transparent;background:#2a2f3d;color:#e9effb;cursor:pointer;text-align:center">
-        <div style="font-size:26px;font-weight:800">${c.label}</div><div style="font-size:12px;opacity:.75;margin-top:4px">${c.sub}</div></button>`).join("")}
+    <div class="q">Étape 2/4 — Compose le numéro à appeler en premier, puis appuie sur la touche verte.</div>
+    <div id="callPad" style="max-width:260px;margin:10px auto">
+      <div id="callScreen" style="background:#0f1219;border-radius:10px;padding:12px 14px;margin-bottom:10px;min-height:38px;display:flex;align-items:center;justify-content:space-between">
+        <span id="callNum" style="font-size:28px;font-weight:800;letter-spacing:3px;color:#e9effb"></span>
+        <button id="callDel" class="callKey" aria-label="Effacer" style="border:0;background:none;color:#9aa6bf;font-size:22px;cursor:pointer">⌫</button>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">
+        ${["1","2","3","4","5","6","7","8","9","*","0","#"].map(k=>`<button class="callKey callDigit" data-k="${k}" style="${keyCss}">${k}</button>`).join("")}
+      </div>
+      <button id="callGo" class="callKey" aria-label="Appeler" style="margin-top:10px;width:100%;padding:14px 0;border-radius:12px;border:0;background:#1faa59;color:#fff;font-size:20px;font-weight:800;cursor:pointer">📞 Appeler</button>
     </div>
     <div class="feedback" id="fb"></div>
     <button class="btn full" id="contBtn">Continuer →</button>`;
-  $("#callPad").querySelectorAll(".callKey").forEach(b=>b.onclick=()=>answerCallChoice(b.dataset.id));
+  let num="",done=false;
+  const scr=$("#callNum");
+  const refresh=()=>{scr.textContent=num;};
+  const press=k=>{if(done||num.length>=12)return;num+=k;refresh();};
+  const del=()=>{if(done)return;num=num.slice(0,-1);refresh();};
+  const go=()=>{if(done||!num)return;done=true;closeCallPad();
+    $("#callPad").querySelectorAll("button").forEach(b=>b.disabled=true);
+    answerCallChoice(num);};
+  $("#callPad").querySelectorAll(".callDigit").forEach(b=>b.onclick=()=>press(b.dataset.k));
+  $("#callDel").onclick=del;$("#callGo").onclick=go;
+  closeCallPad();
+  callKeyHandler=e=>{
+    if(!$("#callPad")){closeCallPad();return;}
+    if(/^[0-9*#]$/.test(e.key)){press(e.key);e.preventDefault();e.stopPropagation();}
+    else if(e.key==='Backspace'){del();e.preventDefault();e.stopPropagation();}
+    else if(e.key==='Enter'&&num&&!done){go();e.preventDefault();e.stopPropagation();}
+  };
+  document.addEventListener('keydown',callKeyHandler,true);
   $("#contBtn").onclick=()=>{
+    closeCallPad();
     $("#modal").style.display="none";
     daeMission.stage='getDae';showDaeMission();
   };
 }
-function answerCallChoice(id){
-  const sc=CALL_CHOICE_Q,c=sc.choices.find(x=>x.id===id);
-  $("#callPad").querySelectorAll(".callKey").forEach(b=>{
-    b.disabled=true;
-    const cc=sc.choices.find(x=>x.id===b.dataset.id);
-    if(cc.ok){b.style.borderColor="#1faa59";b.style.background="rgba(31,170,89,.18)";}
-    else if(b.dataset.id===id){b.style.borderColor="#e03131";b.style.background="rgba(224,49,49,.22)";}
-  });
-  if(c.ok){state.score+=10;state.safety=Math.min(100,state.safety+5);playVictory();}else{state.safety=Math.max(0,state.safety-18);showErreur('dae');}
-  const fb=$("#fb");fb.className="feedback show "+(c.ok?"ok":"ko");
-  fb.innerHTML=`<h3>${c.ok?"✅ Bonne réaction !":"❌ Réaction à risque"}</h3><div>${c.fb}</div>
+function answerCallChoice(num){
+  const sc=CALL_CHOICE_Q,ok=sc.valid.includes(num);
+  const scr=$("#callScreen");
+  scr.style.outline=ok?"3px solid #1faa59":"3px solid #e03131";
+  if(ok){state.score+=10;state.safety=Math.min(100,state.safety+5);playVictory();}else{state.safety=Math.max(0,state.safety-18);showErreur('dae');}
+  const fb=$("#fb");fb.className="feedback show "+(ok?"ok":"ko");
+  fb.innerHTML=`<h3>${ok?"✅ Bonne réaction !":"❌ Réaction à risque"}</h3><div>${sc.fbs[num]||sc.fbDefault}</div>
     <div class="tip">💡 <b>À retenir :</b> ${sc.tip}</div>`;
   $("#contBtn").classList.add("show");updateHud();
 }
@@ -3749,7 +3775,7 @@ function openDaeUseModal(){
     <div class="scenario"><span class="ill">${sc.ill}</span>${sc.text}</div>
     <div class="q">${sc.q}</div>
     <div class="choices" id="choices">
-      ${sc.choices.map((c,i)=>`<button class="choice" data-i="${i}"><span class="key">${String.fromCharCode(65+i)}</span><span>${c.t}</span></button>`).join("")}
+      ${shuffledIdx(sc.choices.length).map((i,pos)=>`<button class="choice" data-i="${i}"><span class="key">${String.fromCharCode(65+pos)}</span><span>${sc.choices[i].t}</span></button>`).join("")}
     </div>
     <div class="feedback" id="fb"></div>
     <button class="btn full" id="contBtn">Continuer →</button>`;
@@ -3758,7 +3784,7 @@ function openDaeUseModal(){
 }
 function answerDaeUse(idx){
   const sc=DAE_USE_Q,c=sc.choices[idx];
-  $("#choices").querySelectorAll(".choice").forEach((b,k)=>{b.disabled=true;
+  $("#choices").querySelectorAll(".choice").forEach(b=>{const k=+b.dataset.i;b.disabled=true;
     if(sc.choices[k].ok)b.classList.add("good");else if(k===idx)b.classList.add("bad");else b.classList.add("dim");});
   if(c.ok){state.score+=10;state.safety=Math.min(100,state.safety+5);playVictory();}else{state.safety=Math.max(0,state.safety-18);showErreur('dae');}
   const fb=$("#fb");fb.className="feedback show "+(c.ok?"ok":"ko");
@@ -3814,7 +3840,7 @@ function openDonneesFinalModal(){
     <div class="scenario"><span class="ill">${sc.ill}</span>${sc.text}</div>
     <div class="q">${sc.q}</div>
     <div class="choices" id="choices">
-      ${sc.choices.map((c,i)=>`<button class="choice" data-i="${i}"><span class="key">${String.fromCharCode(65+i)}</span><span>${c.t}</span></button>`).join("")}
+      ${shuffledIdx(sc.choices.length).map((i,pos)=>`<button class="choice" data-i="${i}"><span class="key">${String.fromCharCode(65+pos)}</span><span>${sc.choices[i].t}</span></button>`).join("")}
     </div>
     <div class="feedback" id="fb"></div>
     <button class="btn full" id="contBtn">Continuer →</button>`;
@@ -3823,7 +3849,7 @@ function openDonneesFinalModal(){
 }
 function answerDonneesFinal(idx){
   const sc=DONNEES_FINAL_Q,c=sc.choices[idx];
-  $("#choices").querySelectorAll(".choice").forEach((b,k)=>{b.disabled=true;
+  $("#choices").querySelectorAll(".choice").forEach(b=>{const k=+b.dataset.i;b.disabled=true;
     if(sc.choices[k].ok)b.classList.add("good");else if(k===idx)b.classList.add("bad");else b.classList.add("dim");});
   if(c.ok){state.score+=10;state.safety=Math.min(100,state.safety+5);playVictory();
     DONNEES_SPOTS.forEach(s=>{if(s.fix)try{s.fix();}catch(e){}}); // bonne réponse : écran en veille, post-it et document retirés

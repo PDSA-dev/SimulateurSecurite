@@ -195,7 +195,7 @@
   <div id="badgeMsg"></div>
   <div id="mission"></div>
   <div id="carry">🧯 Extincteur en main</div>
-  <canvas id="map" width="180" height="170"></canvas>
+  <canvas id="map" width="170" height="260"></canvas>
   <div id="help"><span class="hKb"><kbd>Z Q S D</kbd> / flèches : se déplacer &nbsp;·&nbsp; <kbd>Souris</kbd> : regarder &nbsp;·&nbsp; <kbd>E</kbd> : interagir &nbsp;·&nbsp; <kbd>Échap</kbd> : pause / menu</span><span class="hPad" style="display:none"><kbd>Stick G</kbd> : se déplacer &nbsp;·&nbsp; <kbd>Stick D</kbd> : regarder &nbsp;·&nbsp; <kbd class="padA">B</kbd> : interagir &nbsp;·&nbsp; <kbd>Menu</kbd> : pause</span></div>
 </div>
 
@@ -568,11 +568,13 @@ const SCENARIOS = [
      {t:"Tu mets le carton près d'une multiprise déjà surchargée.",ok:false,fb:"Surcharger une multiprise crée un risque d'échauffement et d'incendie."}],
    tip:"Allées dégagées, sorties jamais obstruées, multiprises non surchargées : la base."},
 
-  {theme:"feu",ill:"🧯",pos:[-12,-20],
-   text:"Un départ de feu apparaît sur une multiprise près des bureaux vitrés du fond. Les flammes grandissent.",
+  // Feu dans la cuisine : le micro-onde (plan de travail, mur ouest) prend feu. pos = repère au sol devant le plan de travail
+  // (accessible à pied) ; fire = position des flammes/fumée sur le micro-onde (x,y,z).
+  {theme:"feu",ill:"🧯",pos:[-18.3,28.36],fire:{x:-19.9,y:1.6,z:28.36},
+   text:"Dans la cuisine, le micro-onde vient de prendre feu : de la fumée s'échappe et les flammes grandissent derrière la porte.",
    q:"Quelle action est correcte ?",
    choices:[
-     {t:"Tu jettes ton verre d'eau sur la multiprise sous tension.",ok:false,fb:"De l'eau sur un feu électrique = risque d'électrocution et d'aggravation."},
+     {t:"Tu jettes ton verre d'eau sur le micro-onde sous tension.",ok:false,fb:"De l'eau sur un appareil électrique en feu = risque d'électrocution et d'aggravation."},
      {t:"Tu donnes l'alerte, tu coupes l'alimentation si possible sans risque, et tu utilises l'extincteur adapté seulement si tu es formé(e).",ok:true,fb:"Correct. Alerter d'abord ; agir ensuite seulement si c'est sans danger et avec le bon moyen (extincteur CO₂)."},
      {t:"Tu tentes d'éteindre seul à tout prix pour éviter l'évacuation.",ok:false,fb:"Ta sécurité prime sur le matériel. Si le feu se développe, on évacue."}],
    tip:"Repère les extincteurs et leur type. On n'attaque un feu naissant que si on est formé et sans danger."}
@@ -587,8 +589,14 @@ const DOORS=[
   {wall:'east', at:-14,type:'secours'}   // sortie de secours, mur est
 ];
 const COLLIDERS=[]; // rempli au build
-const ENTRANCE_EXT={x:8,z:20.4};                            // extincteur dans le couloir, près de l'accès
-const EXTINGUISHERS=[ENTRANCE_EXT]; // un seul extincteur
+const ENTRANCE_EXT={x:8,z:20.4,rot:Math.PI};                // extincteur dans le couloir, près de l'accès
+// Tous les extincteurs de la map (construits par buildExtinguishers, affichés sur la mini-carte) :
+// la mission « feu électrique » permet d'aller prendre n'importe lequel d'entre eux.
+const EXTINGUISHERS=[
+  ENTRANCE_EXT,
+  {x:21.5,z:-12,rot:-Math.PI/2},   // près de la sortie de secours
+  {x:-0.95,z:29.45,rot:Math.PI/2}  // cuisine, près des WC — mur voisin orienté +X (vérifié par raycast), pas +Z
+];
 const ELEC_CUTOFF={x:13.6,z:21.1};                          // tableau de coupure élec. côté COULOIR (de l'autre côté du mur z=21)
 const ASSEMBLY={x:23.19,z:53.08};                           // point de rassemblement (éditeur) — sud, près du jardin/parking prolongé
 const WORLD={minX:-26,maxX:40,minZ:-28,maxZ:60};            // bornes de déplacement (intérieur + extérieur + aile sud/jardin + parking)
@@ -2028,7 +2036,7 @@ function extinguisher(x,z,signRotY){ // extincteur : modèle 3D (GLB) si chargé
   const panel=new THREE.Mesh(new THREE.PlaneGeometry(0.4,0.6),new THREE.MeshBasicMaterial({map:EXT_SIGN_TEX,transparent:true}));
   panel.position.set(x,1.85,z);panel.rotation.y=signRotY||0;scene.add(panel);
 }
-function buildExtinguishers(){EXTINGUISHERS.forEach(e=>extinguisher(e.x,e.z,Math.PI));}
+function buildExtinguishers(){EXTINGUISHERS.forEach(e=>extinguisher(e.x,e.z,e.rot));}
 function buildSSI(x,z){
   // Centrale d'incendie SSI (caisson mural), façade vers le plateau (-z)
   const cab=new THREE.Mesh(new THREE.BoxGeometry(0.72,0.96,0.22),new THREE.MeshStandardMaterial({color:0xd9d3c5,roughness:.6}));cab.position.set(x,1.55,z);scene.add(cab);
@@ -2216,7 +2224,7 @@ function buildFurniture(){
   printer(-6.04,20.71,Math.PI);     // près des armoires DPX
   printer(13.86,9.81,Math.PI*1.5); // ACM est
   // ---- sécurité (éditeur) — pas de SSI ----
-  extinguisher(21.5,-12,-Math.PI/2);     // près de la sortie de secours
+  // (extincteur près de la sortie de secours : construit via EXTINGUISHERS / buildExtinguishers)
   alarmTrigger(5.6,20.9);     // déclenchement d'alarme près de la porte
 }
 function buildOfficeDoors(){
@@ -2873,7 +2881,7 @@ function buildServiceRoom(){
   // (les 2 tables rondes cuisine/terrasse ont été retirées du plan — remplacées par les tables rectangulaires ci-dessus)
   tvFn(10.99,39.76,90,3.4,2);
   canapeFn(19.19,28.44,90);
-  extinguisher(-0.95,29.45,Math.PI/2); // cuisine, près des WC — mur voisin orienté +X (vérifié par raycast), pas +Z
+  // (extincteur de la cuisine, près des WC : construit via EXTINGUISHERS / buildExtinguishers)
   // terrasse jardin : pergola, fauteuils, arbres
   pergolaFn(6.64,48.27,0,5.3,6);
   // rotations +180° par rapport au plan : telles quelles elles pointaient pile à l'opposé du centre de la pergola
@@ -3216,20 +3224,21 @@ function addHotspot(sc){
   const h={group:g,ring,beam,spr,data:sc,resolved:false};
   if(sc.theme==='surete'){g.visible=false;h.hidden=true;} // intrusion : déclenchée AUTO à l'entrée -> pas de repère visible (ni 3D ni mini-carte)
   if(sc.theme==='incendie'||sc.theme==='feu'){
+    const fp=sc.fire||{x:sc.pos[0],y:0,z:sc.pos[1]}; // foyer : par défaut au sol sur le repère ; sc.fire = foyer surélevé (ex. micro-onde)
     const fl=new THREE.Group();
     for(let i=0;i<5;i++){
       const s=new THREE.Sprite(new THREE.SpriteMaterial({map:FLAME_TEX,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending}));
       const b=0.8+Math.random()*0.8;s.scale.set(b,b*1.4,1);
-      s.position.set((Math.random()-.5)*1.2,0.6+Math.random()*0.6,(Math.random()-.5)*1.2);
+      s.position.set((Math.random()-.5)*1.2,(sc.fire?0:0.6)+Math.random()*0.6,(Math.random()-.5)*1.2);
       s.userData={phase:Math.random()*6,base:b};fl.add(s);
     }
     for(let i=0;i<12;i++){ // fumée : sprites gris qui montent, grossissent et s'estompent (boucle)
       const sm=new THREE.Sprite(new THREE.SpriteMaterial({map:SMOKE_TEX,transparent:true,depthWrite:false,opacity:0}));
-      sm.userData={smoke:true,age:Math.random(),speed:0.16+Math.random()*0.14,dx:(Math.random()-.5)*0.5,dz:(Math.random()-.5)*0.5,size:1.2+Math.random()*0.9};
+      sm.userData={smoke:true,span:sc.fire?ROOM.h-fp.y-0.5:null,age:Math.random(),speed:0.16+Math.random()*0.14,dx:(Math.random()-.5)*0.5,dz:(Math.random()-.5)*0.5,size:1.2+Math.random()*0.9};
       fl.add(sm);
     }
-    fl.position.set(sc.pos[0],0,sc.pos[1]);scene.add(fl);
-    const fire=new THREE.PointLight(0xff7b00,1.2,12);fire.position.set(sc.pos[0],1.5,sc.pos[1]);scene.add(fire);
+    fl.position.set(fp.x,fp.y,fp.z);scene.add(fl);
+    const fire=new THREE.PointLight(0xff7b00,1.2,12);fire.position.set(fp.x,sc.fire?fp.y+0.4:1.5,fp.z);scene.add(fire);
     h.fireGroup=fl;h.fireLight=fire;flames.push(h);
   }
   hotspots.push(h);
@@ -3256,7 +3265,8 @@ function resolveCollision(){
 /* ===================== Mini-carte ===================== */
 const mapC=$("#map"),mctx=mapC.getContext('2d');
 const PAD=10,MW=mapC.width-PAD*2,MH=mapC.height-PAD*2;
-const toMap=(x,z)=>[PAD+(x+ROOM.w/2)/ROOM.w*MW, PAD+(z+ROOM.d/2)/ROOM.d*MH];
+const MAP_Z0=-ROOM.d/2,MAP_D=70; // z de -24 à +46 : plateau + aile sud (cuisine, vestiaire, salle de formation)
+const toMap=(x,z)=>[PAD+(x+ROOM.w/2)/ROOM.w*MW, PAD+(z-MAP_Z0)/MAP_D*MH];
 function drawMap(){
   mctx.clearRect(0,0,mapC.width,mapC.height);
   mctx.strokeStyle='rgba(255,255,255,.5)';mctx.lineWidth=2;mctx.strokeRect(PAD,PAD,MW,MH);
@@ -3379,7 +3389,7 @@ function animate(){
     h.fireGroup.children.forEach(s=>{
       const u=s.userData;
       if(u.smoke){u.age=(u.age+dt*u.speed)%1;const a=u.age,sz=u.size*(0.6+a*2.2);
-        s.position.set(u.dx*a*3,0.9+a*(ROOM.h-1.2),u.dz*a*3);s.scale.set(sz,sz,1);s.material.opacity=Math.sin(Math.PI*a)*0.55;return;}
+        s.position.set(u.dx*a*3,u.span!=null?0.3+a*u.span:0.9+a*(ROOM.h-1.2),u.dz*a*3);s.scale.set(sz,sz,1);s.material.opacity=Math.sin(Math.PI*a)*0.55;return;}
       const k=0.7+Math.abs(Math.sin(t*6+s.userData.phase))*0.6;
       s.scale.set(s.userData.base*k,s.userData.base*1.5*k,1);s.material.opacity=0.6+Math.sin(t*9+s.userData.phase)*0.35;});
     if(h.fireLight)h.fireLight.intensity=1.0+Math.sin(t*12)*0.5;
@@ -3391,6 +3401,11 @@ function animate(){
   updateRescue(dt); // mise en scène fin de mission (SST / ambulanciers)
   // mission incendie / évacuation : proximité de la cible courante
   nearMission=false;
+  if(fireMission&&fireMission.stage==='getExt'){ // tous les extincteurs de la map sont utilisables : on vise le plus proche du joueur
+    let be=EXTINGUISHERS[0],bd=1e9;
+    EXTINGUISHERS.forEach(e=>{const d=Math.hypot(camera.position.x-e.x,camera.position.z-e.z);if(d<bd){bd=d;be=e;}});
+    missionTargetPos.set(be.x,1.2,be.z);
+  }
   if((fireMission||evacMission||daeMission) && camera.position.distanceTo(missionTargetPos)<3.8) nearMission=true;
   // mission données : proximité du poste non sécurisé le plus proche (parmi ceux pas encore repérés)
   if(donneesMission){
@@ -3573,11 +3588,11 @@ function showMission(){
     missionTargetPos.set(ELEC_CUTOFF.x,2,ELEC_CUTOFF.z);missionPrompt="Couper l'électricité";
     m.innerHTML='⚡ Étape 2/4 — Coupe l\'électricité au tableau (★ sur la carte), puis appuie sur <span class="ikeyT" data-s="1">E</span>';
   } else if(fireMission.stage==='getExt'){
-    missionTargetPos.set(ENTRANCE_EXT.x,1.2,ENTRANCE_EXT.z);missionPrompt="Prendre l'extincteur";
-    m.innerHTML='🧯 Étape 3/4 — Va chercher l\'extincteur (mur à droite de l\'entrée), puis appuie sur <span class="ikeyT" data-s="1">E</span>';
+    missionTargetPos.set(ENTRANCE_EXT.x,1.2,ENTRANCE_EXT.z);missionPrompt="Prendre l'extincteur"; // cible réelle = extincteur le plus proche (mise à jour à chaque image)
+    m.innerHTML='🧯 Étape 3/4 — Va chercher un extincteur (ronds rouges sur la carte, n\'importe lequel), puis appuie sur <span class="ikeyT" data-s="1">E</span>';
   } else {
     missionTargetPos.set(fireMission.h.group.position.x,1.2,fireMission.h.group.position.z);missionPrompt="Éteindre le feu";
-    m.innerHTML='🔥 Étape 4/4 — Reviens éteindre le feu avec l\'extincteur, puis appuie sur <span class="ikeyT" data-s="1">E</span>';
+    m.innerHTML='🔥 Étape 4/4 — Retourne dans la cuisine éteindre le micro-onde avec l\'extincteur, puis appuie sur <span class="ikeyT" data-s="1">E</span>';
   }
 }
 function advanceMission(){

@@ -532,8 +532,8 @@ const SCENARIOS = [
      {t:"Tu le laisses au sol et continues ton appel.",ok:false,fb:"Ne jamais laisser une victime inconsciente sans surveillance. Il faut alerter et agir."}],
    tip:"Repère qui sont les SST du plateau et où sont le défibrillateur (DAE) et la trousse de secours."},
 
-  {theme:"dae",ill:"🫀",pos:[-15.66,-11.55],
-   text:"Un collègue s'effondre brutalement et ne respire plus. Le défibrillateur (DAE) est fixé au mur à quelques mètres.",
+  {theme:"dae",ill:"🫀",pos:[0.5,48.8],  // terrasse jardin (sol dégagé devant le mur sud de l'aile)
+   text:"Sur la terrasse, un collègue s'effondre brutalement et ne respire plus. Le défibrillateur (DAE) est fixé au mur est de l'open space.",
    q:"Quel est le bon réflexe avec le DAE ?",
    choices:[
      {t:"Tu attends les secours sans toucher au DAE, ce n'est pas ton rôle.",ok:false,fb:"Le DAE est conçu pour être utilisé par tous, même sans formation : il guide vocalement chaque étape. Attendre fait perdre des minutes vitales."},
@@ -1363,7 +1363,7 @@ function buildWorld(){
   buildElecCutoff();
   ACTIVE_SCENARIOS.forEach(addHotspot);
   if(enabledThemes.has('secours'))buildCollapsed(-8,-5);        // personnage au sol du scénario "secours" — inutile si le thème est désactivé
-  if(enabledThemes.has('dae'))buildCollapsedDae(-15.66,-11.55); // idem pour le scénario "DAE"
+  if(enabledThemes.has('dae'))buildCollapsedDae(0.5,48.8); // idem pour le scénario "DAE" (victime sur la terrasse)
   buildStarNPC();               // agent (barbe + casquette) devant son écran, près du scénario phishing
 
   clock=new THREE.Clock();
@@ -1708,7 +1708,7 @@ function updateNPCs(dt){
 // Liste (pas une seule variable) pour que deux mises en scène puissent se dérouler en parallèle sans se mélanger.
 const RESCUES=[];
 function spawnRescue(kind,victimX,victimZ){
-  const entry={x:1.3,z:19.5}; // point d'entrée/sortie côté porte open space
+  const entry=kind==='dae'?{x:18.5,z:48}:{x:1.3,z:19.5}; // point d'entrée/sortie : bord est de la terrasse (victime DAE) / porte open space
   const actors=[];
   if(kind==='sst'){
     const a=person(1,{headset:false});a.position.set(entry.x,0,entry.z);scene.add(a);standNow(a);
